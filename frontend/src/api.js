@@ -1,67 +1,122 @@
 /**
  * Every backend call lives here. Nothing else in the app talks to the network.
- * Shapes come from ../../CONTRACT.md — do not rename keys.
+ *
+ * The UI uses the VoiceCRM visit shape (see mockData.js). The backend currently
+ * returns the shape in ../../CONTRACT.md, so toVisit() accepts either one.
  */
+import { SAMPLE_VISIT } from './mockData'
+import { clockTime, toDateKey } from './format'
 
 const BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
 
-async function request(path, options = {}) {
-  const res = await fetch(`${BASE}${path}`, options)
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '')
-    throw new Error(`${res.status} ${res.statusText}${detail ? ` — ${detail}` : ''}`)
+/** The backend could not be reached at all, as opposed to returning an error. */
+export class OfflineError extends Error {}
+
+async function request(path, options = {}, timeoutMs = 4000) {
+  let res
+  try {
+    res = await fetch(`${BASE}${path}`, { ...options, signal: AbortSignal.timeout(timeoutMs) })
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw new Error('The server took too long to respond.')
+    throw new OfflineError('Backend is not reachable.')
   }
+  if (!res.ok) throw new Error(`The server could not process this (error ${res.status}).`)
   return res.json()
 }
 
-/** Normalizes a Visit so arrays are never null — keeps .map() safe. */
-export function normalizeVisit(v) {
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/** Resolves "today", "tomorrow" or a weekday name to its next date. */
+function dateFromText(text) {
+  const lower = text.toLowerCase()
+  const date = new Date()
+  if (/\btoday\b/.test(lower)) return toDateKey(date)
+  if (/\btomorrow\b/.test(lower)) {
+    date.setDate(date.getDate() + 1)
+    return toDateKey(date)
+  }
+  const weekday = WEEKDAYS.findIndex((name) => lower.includes(name))
+  if (weekday === -1) return null
+  date.setDate(date.getDate() + ((weekday - date.getDay() + 7) % 7))
+  return toDateKey(date)
+}
+
+/** CONTRACT.md shape -> VoiceCRM shape. Fields the backend lacks stay empty. */
+function fromContract(v) {
+  const promises = v.promises ?? []
+  const payment = promises.find((p) => /payment/i.test(p)) ?? ''
+  const amount = /(?:₹|rs\.?)\s*([\d,]+)/i.exec(payment)
+  const orderItems = (v.order_summary ?? '').replace(/\s*requested$/i, '') || null
+  const paymentDate = payment ? dateFromText(payment) : null
+
+  const missing = []
+  if (!orderItems) missing.push('Order not mentioned')
+  if (!amount) missing.push('Payment amount not mentioned')
+  if (!paymentDate) missing.push('Payment date not mentioned')
+  if (!v.follow_up_date) missing.push('Next follow-up date not mentioned')
+
+  const nextSteps = (v.next_steps ?? []).map((action) => ({ action, due_date: null }))
+  if (v.follow_up_date) {
+    nextSteps.push({ action: 'Follow up with the shop', due_date: v.follow_up_date })
+  }
+
   return {
-    id: v.id ?? '',
-    transcript: v.transcript ?? '',
-    shop_name: v.shop_name ?? 'Unknown Shop',
-    products_discussed: v.products_discussed ?? [],
-    order_summary: v.order_summary ?? '',
-    promises: v.promises ?? [],
+    id: v.id,
+    timestamp: v.timestamp,
+    client_name: v.shop_name,
+    visit_summary: [v.order_summary, ...promises].filter(Boolean).join('; '),
+    discussed: v.products_discussed,
+    promised: {
+      order_items: orderItems,
+      payment_amount: amount ? Number(amount[1].replace(/,/g, '')) : null,
+      payment_due_date: paymentDate,
+    },
+    next_steps: nextSteps,
+    missing_info: missing,
+    risk_alert: null,
+    sentiment: null,
+    whatsapp_draft: v.whatsapp_draft,
+  }
+}
+
+/** Accepts either shape and guarantees arrays and `promised` are never null. */
+export function toVisit(raw) {
+  const v = 'client_name' in raw ? raw : fromContract(raw)
+  return {
+    id: String(v.id),
+    timestamp: v.timestamp ?? null,
+    client_name: v.client_name || 'Unknown shop',
+    visit_summary: v.visit_summary || 'No order or payment discussed.',
+    discussed: v.discussed ?? [],
+    promised: {
+      order_items: v.promised?.order_items || null,
+      payment_amount: v.promised?.payment_amount ?? null,
+      payment_due_date: v.promised?.payment_due_date || null,
+    },
     next_steps: v.next_steps ?? [],
-    follow_up_date: v.follow_up_date ?? null,
-    is_due_today: Boolean(v.is_due_today),
+    missing_info: v.missing_info ?? [],
+    risk_alert: v.risk_alert || null,
+    sentiment: v.sentiment ?? null,
     whatsapp_draft: v.whatsapp_draft ?? '',
   }
 }
 
-/** POST /api/visits/process — multipart audio blob. */
-export async function processAudio(blob, filename = 'note.webm') {
-  const form = new FormData()
-  form.append('file', blob, filename)
-  const data = await request('/api/visits/process', { method: 'POST', body: form })
-  return normalizeVisit(data)
-}
-
-/** POST /api/visits/process — plain transcript, no audio. */
-export async function processTranscript(transcript) {
-  const data = await request('/api/visits/process', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transcript }),
-  })
-  return normalizeVisit(data)
-}
-
-/** GET /api/visits */
+/** GET /api/visits, newest first. */
 export async function getVisits() {
   const data = await request('/api/visits')
-  return data.map(normalizeVisit)
+  return data.map(toVisit).reverse()
 }
 
-/** GET /api/visits/due-today */
-export async function getDueToday() {
-  const data = await request('/api/visits/due-today')
-  return data.map(normalizeVisit)
+/** POST /api/visits/process with an audio file. */
+export async function processAudio(blob, filename) {
+  const form = new FormData()
+  form.append('file', blob, filename)
+  const visit = toVisit(await request('/api/visits/process', { method: 'POST', body: form }, 90000))
+  return { ...visit, timestamp: visit.timestamp ?? clockTime() }
 }
 
-/** GET /api/samples — seeded demo visits for the "Use Sample" button. */
-export async function getSamples() {
-  const data = await request('/api/samples')
-  return data.map(normalizeVisit)
+/** The prepared sample visit, after a pause that stands in for the AI. */
+export async function simulateVisit() {
+  await new Promise((resolve) => setTimeout(resolve, 2200))
+  return { ...SAMPLE_VISIT, id: `sample_${Date.now()}`, timestamp: clockTime() }
 }
