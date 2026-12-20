@@ -19,7 +19,7 @@ function pickMimeType() {
   )
 }
 
-export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) {
+export default function VoiceRecorder({ busy, error, status, onAudio, onSample }) {
   const [recording, setRecording] = useState(false)
   const [starting, setStarting] = useState(false)
   const [seconds, setSeconds] = useState(0)
@@ -247,7 +247,12 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             aria-label="Upload audio file"
             className="hidden"
           />
-          {demo && (
+          {status === 'mock' && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
+              Mock mode: no speech key is set, so every recording returns the same sample report.
+            </p>
+          )}
+          {status === 'demo' && (
             <p className="pt-1 text-center text-sm text-slate-500">
               Backend offline: your own recordings can’t be analyzed yet.
             </p>

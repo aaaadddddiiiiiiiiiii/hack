@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getVisits, OfflineError, processAudio, simulateVisit } from './api'
+import { getMode, getVisits, OfflineError, processAudio, simulateVisit } from './api'
 import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
@@ -23,10 +23,10 @@ export default function App() {
   const connect = useCallback(async () => {
     setStatus('checking')
     try {
-      const list = await getVisits()
+      const [list, mode] = await Promise.all([getVisits(), getMode()])
       setVisits(list)
       setSelectedId(list[0]?.id ?? null)
-      setStatus('live')
+      setStatus(mode)
     } catch {
       // Keep whatever was recorded this session.
       setStatus('demo')
@@ -63,7 +63,8 @@ export default function App() {
     analyze(async () => {
       try {
         const visit = await processAudio(blob, filename)
-        setStatus('live')
+        // The backend may have come back, or restarted with different keys.
+        getMode().then(setStatus, () => {})
         return visit
       } catch (err) {
         if (!(err instanceof OfflineError)) throw err
@@ -88,7 +89,7 @@ export default function App() {
     <VoiceRecorder
       busy={busy}
       error={error}
-      demo={status === 'demo'}
+      status={status}
       onAudio={analyzeAudio}
       onSample={() => analyze(simulateVisit)}
     />

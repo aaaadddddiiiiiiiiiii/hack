@@ -8,6 +8,7 @@ const VIEWS = [
 
 const STATUS = {
   live: { label: 'Backend Live', pill: 'bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
+  mock: { label: 'Mock Mode', pill: 'bg-amber-50 text-amber-900', dot: 'bg-amber-500' },
   demo: { label: 'Demo Mode', pill: 'bg-amber-50 text-amber-900', dot: 'bg-amber-500' },
   checking: { label: 'Connecting', pill: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
 }
