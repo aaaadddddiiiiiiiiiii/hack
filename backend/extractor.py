@@ -13,12 +13,20 @@ Public API:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
+from dotenv import load_dotenv
+
+# Real environment variables win over backend/.env.
+load_dotenv(Path(__file__).parent / ".env")
+
+logger = logging.getLogger("uvicorn.error")
 
 # India Standard Time is a fixed UTC+5:30 offset with no DST, so we hardcode it
 # rather than depend on the tz database being present on Windows.
@@ -26,6 +34,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+# "openai" or "sarvam" picks which is tried first; "mock" forces mock STT.
+STT_PROVIDER = os.getenv("STT_PROVIDER", "").strip().lower()
 
 SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text"
 OPENAI_STT_URL = "https://api.openai.com/v1/audio/transcriptions"
@@ -46,7 +56,20 @@ def today_ist() -> date:
     return datetime.now(IST).date()
 
 
+def is_iso_date(value: Any) -> bool:
+    """True only for a real calendar date written as YYYY-MM-DD."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def stt_mode() -> str:
+    if STT_PROVIDER == "mock":
+        return "mock"
     return "live" if (SARVAM_API_KEY or OPENAI_API_KEY) else "mock"
 
 
@@ -57,19 +80,39 @@ def llm_mode() -> str:
 # ==========================================================================
 # 1. Speech to text
 # ==========================================================================
+class TranscriptionError(Exception):
+    """Every configured speech-to-text provider failed."""
+
+
 def transcribe(audio_bytes: bytes, filename: str) -> str:
-    """Transcribe Hinglish audio. Sarvam first, Whisper second, mock always works."""
+    """Transcribe Hinglish audio, trying each configured provider in turn.
+
+    The canned transcript is only ever returned in mock mode. In live mode a
+    failure raises TranscriptionError, so we never invent a visit. Returns ""
+    if a provider worked but heard no speech.
+    """
+    if stt_mode() == "mock":
+        return MOCK_TRANSCRIPT
+
+    providers = []
     if SARVAM_API_KEY:
-        text = _try_sarvam(audio_bytes, filename)
-        if text:
-            return text
-
+        providers.append(_try_sarvam)
     if OPENAI_API_KEY:
-        text = _try_whisper(audio_bytes, filename)
+        providers.append(_try_whisper)
+    if STT_PROVIDER == "openai":
+        providers.reverse()
+
+    heard_silence = False
+    for provider in providers:
+        text = provider(audio_bytes, filename)
         if text:
             return text
+        if text is not None:
+            heard_silence = True
 
-    return MOCK_TRANSCRIPT
+    if heard_silence:
+        return ""
+    raise TranscriptionError("Could not transcribe the audio. Please try again.")
 
 
 def _try_sarvam(audio_bytes: bytes, filename: str) -> Optional[str]:
@@ -82,9 +125,9 @@ def _try_sarvam(audio_bytes: bytes, filename: str) -> Optional[str]:
             timeout=HTTP_TIMEOUT,
         )
         resp.raise_for_status()
-        text = (resp.json() or {}).get("transcript", "")
-        return text.strip() or None
-    except Exception:
+        return resp.json()["transcript"].strip()
+    except Exception as exc:
+        logger.warning("Sarvam STT failed: %s", exc)
         return None
 
 
@@ -98,9 +141,9 @@ def _try_whisper(audio_bytes: bytes, filename: str) -> Optional[str]:
             timeout=HTTP_TIMEOUT,
         )
         resp.raise_for_status()
-        text = (resp.json() or {}).get("text", "")
-        return text.strip() or None
-    except Exception:
+        return resp.json()["text"].strip()
+    except Exception as exc:
+        logger.warning("Whisper STT failed: %s", exc)
         return None
 
 
@@ -182,7 +225,7 @@ def _coerce(data: Dict[str, Any], transcript: str) -> Dict[str, Any]:
         return []
 
     follow_up = as_str("follow_up_date")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", follow_up):
+    if not is_iso_date(follow_up):
         follow_up = fallback["follow_up_date"]
 
     return {
@@ -209,7 +252,31 @@ WEEKDAYS = {
     "sunday": 6, "ravivar": 6,
 }
 
-UNIT_WORDS = r"(?:cartons?|peti|petiyan|box(?:es)?|cases?)"
+UNIT_WORDS = r"(?:cartons?|petiyaa?n|peti|box(?:es)?|cases?)\b"
+
+# Words that can precede "dukaan"/"store" without being the shop's name.
+NOT_SHOP_NAMES = {
+    "unki", "unka", "unke", "inki", "inka", "inke", "uski", "uska", "uske", "iski", "iska", "iske",
+    "meri", "mera", "mere", "apni", "apna", "apne", "hamari", "hamara", "hamare",
+    "the", "this", "that", "his", "her", "their", "our",
+    "badi", "bada", "chhoti", "choti", "nayi", "naya", "purani", "purana",
+    "kirana", "general", "wali", "wala", "aur", "paas",
+}
+
+
+def _has(text: str, *patterns: str) -> bool:
+    """Whole-word match, so "basically" does not count as "call"."""
+    return re.search(rf"\b(?:{'|'.join(patterns)})\b", text) is not None
+
+
+def _due_today(text: str) -> bool:
+    """True if "aaj" is a deadline ("aaj shaam tak"), not just the day of the visit."""
+    return re.search(
+        r"\b(?:aaj|today)\s+(?:hi|shaam|sham|raat|tak|evening)\b"
+        r"|\b(?:by|before)\s+today\b"
+        r"|\b(?:aaj|today)\s+(?:\w+\s+){0,3}(?:denge|dega|degi|dunga|karenge|karega|karegi|karna|bhejna)\b",
+        text,
+    ) is not None
 
 
 def rule_based_extract(transcript: str) -> Dict[str, Any]:
@@ -248,13 +315,22 @@ def _extract_contact(transcript: str) -> str:
 
 
 def _extract_shop_name(transcript: str, contact: str) -> str:
+    # "Verma ji ke kirana store" -> "Verma Kirana Store"
     m = re.search(
-        r"\b([A-Za-z]{3,})\s+(general store|kirana store|kirana|traders|store|dukaan|shop)\b",
+        r"\b([A-Za-z]{3,})\s+ji\s+k[aei]\s+(general store|kirana store|kirana|traders)\b",
         transcript,
         re.I,
     )
     if m:
         return f"{m.group(1).title()} {m.group(2).title()}"
+
+    for m in re.finditer(
+        r"\b([A-Za-z]{3,})\s+(general store|kirana store|kirana|traders|store|dukaan|shop)\b",
+        transcript,
+        re.I,
+    ):
+        if m.group(1).lower() not in NOT_SHOP_NAMES:
+            return f"{m.group(1).title()} {m.group(2).title()}"
     if contact:
         return f"{contact} General Store"
     return "Unknown Shop"
@@ -275,7 +351,7 @@ def _extract_products(text: str) -> List[str]:
 
     if "scheme" in text and "New trade scheme" not in products:
         products.append("New trade scheme")
-    if "sample" in text:
+    if _has(text, "samples?"):
         products.append("Product samples")
 
     return products
@@ -293,19 +369,17 @@ def _extract_promises(text: str) -> List[str]:
     promises: List[str] = []
 
     money = re.search(r"(?:rs\.?|rupees?|₹)\s*([\d,]+)|([\d,]{4,})\s*(?:ka|rupees?)", text)
-    pending = any(w in text for w in ("udhaar", "baki", "pending", "balance"))
+    pending = _has(text, "udhaar", "baa?ki", "pending", "balance")
 
-    for word, _ in WEEKDAYS.items():
-        if re.search(rf"\b{word}\b", text) and any(
-            p in text for p in ("payment", "paisa", "paise", "pay", "clear", "de denge")
-        ):
+    for word in WEEKDAYS:
+        if _has(text, word) and _has(text, "payments?", "paisa", "paise", "pay", "clear", "de denge"):
             promises.append(f"Payment by {word.title()}")
             break
     else:
-        if any(p in text for p in ("payment", "paisa", "paise", "clear kar")):
-            if "aaj" in text:
+        if _has(text, "payments?", "paisa", "paise", r"clear kar\w*"):
+            if _due_today(text):
                 promises.append("Payment to be cleared today")
-            elif "kal" in text:
+            elif _has(text, "kal", "tomorrow"):
                 promises.append("Payment to be cleared tomorrow")
             else:
                 promises.append("Payment promised")
@@ -323,13 +397,13 @@ def _extract_promises(text: str) -> List[str]:
 
 def _extract_next_steps(text: str) -> List[str]:
     steps: List[str] = []
-    if any(w in text for w in ("dispatch", "delivery", "bhejna", "bhej")):
+    if _has(text, r"dispatch\w*", r"deliver\w*", r"bhej\w*"):
         steps.append("Confirm dispatch")
-    if "scheme" in text or "pdf" in text:
+    if _has(text, "schemes?", "pdf"):
         steps.append("Send scheme PDF")
-    if any(w in text for w in ("call", "phone", "baat kar")):
+    if _has(text, "calls?", "phone", r"baat kar\w*"):
         steps.append("Call to confirm")
-    if any(w in text for w in ("dobara", "next visit", "phir aana", "visit karna")):
+    if _has(text, "dobara", "next visit", "phir aana", "visit karna"):
         steps.append("Schedule follow-up visit")
     return steps
 
@@ -351,7 +425,7 @@ def _extract_follow_up_date(text: str) -> str:
         return (today + timedelta(days=7)).isoformat()
     if re.search(r"\b(kal|tomorrow)\b", text):
         return (today + timedelta(days=1)).isoformat()
-    if re.search(r"\b(aaj|today)\b", text):
+    if _due_today(text):
         return today.isoformat()
 
     return (today + timedelta(days=2)).isoformat()

@@ -7,18 +7,27 @@ Zero environment variables required.
 from __future__ import annotations
 
 import json
-import re
-from datetime import date
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from extractor import extract, llm_mode, stt_mode, today_ist, transcribe
+from extractor import (
+    TranscriptionError,
+    extract,
+    is_iso_date,
+    llm_mode,
+    stt_mode,
+    today_ist,
+    transcribe,
+)
 
 app = FastAPI(title="VoiceBeat API", version="1.0.0")
 
@@ -31,7 +40,6 @@ app.add_middleware(
 )
 
 SAMPLES_DIR = Path(__file__).parent / "sample_visits"
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 # ==========================================================================
@@ -64,10 +72,8 @@ class Visit(BaseModel):
     @field_validator("follow_up_date", mode="before")
     @classmethod
     def _valid_date(cls, v: Any) -> str:
-        if isinstance(v, str) and DATE_RE.match(v):
+        if is_iso_date(v):
             return v
-        from datetime import timedelta
-
         return (today_ist() + timedelta(days=2)).isoformat()
 
 
@@ -124,10 +130,17 @@ def error_response(status: int, code: str, message: str) -> JSONResponse:
     )
 
 
-@app.exception_handler(HTTPException)
-async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+# Starlette's class, not FastAPI's subclass: the framework raises it directly for
+# unknown paths, wrong methods and malformed multipart bodies.
+@app.exception_handler(StarletteHTTPException)
+async def http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
     codes = {400: "BAD_REQUEST", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 415: "UNSUPPORTED_MEDIA_TYPE"}
     return error_response(exc.status_code, codes.get(exc.status_code, "ERROR"), str(exc.detail))
+
+
+@app.exception_handler(TranscriptionError)
+async def transcription_error(_: Request, exc: TranscriptionError) -> JSONResponse:
+    return error_response(500, "INTERNAL_ERROR", str(exc))
 
 
 @app.exception_handler(RequestValidationError)
@@ -154,7 +167,12 @@ async def process_visit(request: Request) -> Visit:
         upload = form.get("file")
         if upload is not None and hasattr(upload, "read"):
             audio = await upload.read()
-            transcript = transcribe(audio, getattr(upload, "filename", "note.webm") or "note.webm")
+            if not audio:
+                raise HTTPException(status_code=400, detail="The audio file is empty.")
+            # Provider calls block, so keep them off the event loop.
+            transcript = await run_in_threadpool(transcribe, audio, upload.filename or "note.webm")
+            if not transcript:
+                raise HTTPException(status_code=400, detail="No speech detected in the audio.")
         elif isinstance(form.get("transcript"), str):
             transcript = str(form.get("transcript")).strip()
     else:
@@ -168,7 +186,7 @@ async def process_visit(request: Request) -> Visit:
     if not transcript:
         raise HTTPException(status_code=400, detail="Provide an audio file or a transcript.")
 
-    fields = extract(transcript)
+    fields = await run_in_threadpool(extract, transcript)
     visit = Visit(id=next_id(), transcript=transcript, **fields)
     stamp(visit)
     VISITS.append(visit)

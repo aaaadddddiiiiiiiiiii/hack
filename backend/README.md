@@ -8,7 +8,9 @@ python -m uvicorn main:app --reload --port 8000
 
 Runs with **zero environment variables** - STT and extraction fall back to a
 deterministic mock, so the demo never hard-fails. Set `SARVAM_API_KEY` or
-`OPENAI_API_KEY` to go live. Check which mode you are in at `GET /api/health`.
+`OPENAI_API_KEY`, in the environment or in `backend/.env` (copy `.env.example`),
+to go live. In live mode, audio that cannot be transcribed returns an error, never
+the mock transcript. Check which mode you are in at `GET /api/health`.
 
 ## Endpoints
 
