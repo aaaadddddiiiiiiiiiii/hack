@@ -19,11 +19,11 @@ function pickMimeType() {
   )
 }
 
-export default function VoiceRecorder({ busy, error, status, onAudio, onSample }) {
+export default function VoiceRecorder({ busy, onAudio, onSample }) {
   const [recording, setRecording] = useState(false)
   const [starting, setStarting] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const [localError, setLocalError] = useState('')
+  const [error, setError] = useState('')
   const sessionRef = useRef(null)
   const mountedRef = useRef(false)
   const barsRef = useRef(null)
@@ -74,9 +74,9 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
   }
 
   async function start() {
-    setLocalError('')
+    setError('')
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setLocalError('This browser cannot record audio. Upload an audio file instead.')
+      setError('This browser cannot record audio. Upload an audio file instead.')
       return
     }
 
@@ -103,7 +103,7 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
         setRecording(false)
         const blob = new Blob(chunks, { type })
         if (blob.size === 0) {
-          setLocalError('Nothing was recorded. Please try again.')
+          setError('Nothing was recorded. Please try again.')
           return
         }
         onAudio(blob, type.includes('mp4') ? 'visit-note.mp4' : 'visit-note.webm')
@@ -122,7 +122,7 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
       setRecording(true)
     } catch (err) {
       stream?.getTracks().forEach((track) => track.stop())
-      setLocalError(MIC_ERRORS[err.name] ?? 'The microphone could not start. Upload an audio file instead.')
+      setError(MIC_ERRORS[err.name] ?? 'The microphone could not start. Upload an audio file instead.')
     } finally {
       setStarting(false)
     }
@@ -138,33 +138,35 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
     event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('audio/') && !AUDIO_EXTENSIONS.test(file.name)) {
-      setLocalError('That is not an audio file. Choose an .mp3, .wav or .webm file.')
+      setError('That is not an audio file. Choose an .mp3, .wav or .webm file.')
       return
     }
-    setLocalError('')
+    setError('')
     onAudio(file, file.name)
   }
 
   function trySample() {
-    setLocalError('')
+    setError('')
     onSample()
   }
 
-  const message = localError || error
-
   return (
-    <section aria-label="Record a visit" className="card p-5 sm:p-6">
-      <div className="flex min-h-[204px] flex-col items-center justify-center text-center">
+    <section aria-label="Record a visit" className="card animate-rise p-5 sm:p-6">
+      <div className="flex min-h-[176px] flex-col items-center justify-center text-center">
         {busy ? (
-          <div role="status" className="flex flex-col items-center">
-            <LoaderCircle size={44} strokeWidth={1.75} className="animate-spin text-indigo-700" />
-            <p className="mt-5 max-w-[260px] animate-pulse font-medium text-slate-700">
+          <div role="status" className="flex animate-pop flex-col items-center">
+            <LoaderCircle size={44} strokeWidth={1.75} className="animate-spin text-accent" />
+            <p className="mt-5 max-w-[260px] animate-pulse font-medium text-ink">
               Listening to Hinglish audio &amp; extracting report...
             </p>
           </div>
         ) : recording ? (
           <>
-            <p className="text-4xl font-semibold tabular-nums tracking-tight" role="timer">
+            <p
+              className="flex animate-pop items-center gap-3 text-4xl font-semibold tabular-nums tracking-tight"
+              role="timer"
+            >
+              <span aria-hidden="true" className="h-3 w-3 animate-blink rounded-full bg-danger" />
               {formatTimer(seconds)}
             </p>
             <div
@@ -175,7 +177,7 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
               {Array.from({ length: BAR_COUNT }, (_, i) => (
                 <span
                   key={i}
-                  className="h-full w-1 rounded-full bg-indigo-700"
+                  className="h-full w-1 rounded-full bg-accent"
                   style={{ transform: 'scaleY(0.07)' }}
                 />
               ))}
@@ -183,7 +185,7 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
             <button
               type="button"
               onClick={stop}
-              className="btn w-full bg-indigo-700 text-white hover:bg-indigo-800"
+              className="btn w-full bg-accent text-white hover:bg-accent-dark"
             >
               <Square size={15} fill="currentColor" />
               Stop &amp; Analyze
@@ -194,13 +196,17 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
             type="button"
             onClick={start}
             disabled={starting}
-            className="group flex flex-col items-center rounded-2xl px-4 py-2 disabled:opacity-60"
+            className="group flex flex-col items-center rounded-xl px-4 py-2 disabled:opacity-60"
           >
-            <span className="flex h-24 w-24 items-center justify-center rounded-full bg-indigo-700 text-white shadow-[0_0_0_10px_#e0e7ff] transition group-hover:bg-indigo-800 group-hover:shadow-[0_0_0_14px_#e0e7ff]">
-              <Mic size={38} strokeWidth={1.75} />
+            <span className="relative flex h-20 w-20 items-center justify-center transition duration-200 group-hover:scale-105 group-active:scale-95">
+              <span className="absolute inset-0 animate-ripple rounded-full bg-accent" />
+              <span className="absolute inset-0 animate-ripple rounded-full bg-accent [animation-delay:1.3s]" />
+              <span className="relative flex h-full w-full items-center justify-center rounded-full bg-accent text-white transition-colors group-hover:bg-accent-dark">
+                <Mic size={30} strokeWidth={1.75} />
+              </span>
             </span>
-            <span className="mt-6 text-xl font-semibold tracking-tight">Record Visit Note</span>
-            <span className="mt-0.5 text-[15px] text-slate-500">
+            <span className="mt-4 text-base font-semibold">Record Visit Note</span>
+            <span className="mt-1 text-sm text-muted">
               {starting
                 ? 'Allow microphone access to start'
                 : 'Hindi, English ya dono. Jaise bolte ho, bolo.'}
@@ -209,25 +215,25 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
         )}
       </div>
 
-      {message && (
+      {error && (
         <p
           role="alert"
-          className="mt-4 flex gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-[15px] leading-snug text-rose-800"
+          className="mt-4 flex animate-rise gap-2 rounded-lg bg-danger/10 px-3 py-2.5 text-sm"
         >
-          <AlertCircle size={17} className="mt-0.5 shrink-0" />
-          {message}
+          <AlertCircle size={17} className="mt-0.5 shrink-0 animate-shake text-danger" />
+          {error}
         </p>
       )}
 
       {!recording && (
-        <div className="mt-5 space-y-2 border-t border-slate-200 pt-5">
+        <div className="mt-5 space-y-2 border-t border-line pt-5">
           <button
             type="button"
             onClick={trySample}
             disabled={busy || starting}
-            className="btn w-full bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+            className="btn-quiet w-full"
           >
-            <Play size={16} fill="currentColor" />
+            <Play size={16} />
             Try Sample Hinglish Note
           </button>
           <button
@@ -247,16 +253,6 @@ export default function VoiceRecorder({ busy, error, status, onAudio, onSample }
             aria-label="Upload audio file"
             className="hidden"
           />
-          {status === 'mock' && (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
-              Mock mode: no speech key is set, so every recording returns the same sample report.
-            </p>
-          )}
-          {status === 'demo' && (
-            <p className="pt-1 text-center text-sm text-slate-500">
-              Backend offline: your own recordings can’t be analyzed yet.
-            </p>
-          )}
         </div>
       )}
     </section>

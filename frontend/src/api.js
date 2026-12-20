@@ -20,7 +20,12 @@ async function request(path, options = {}, timeoutMs = 4000) {
     if (err.name === 'TimeoutError') throw new Error('The server took too long to respond.')
     throw new OfflineError('Backend is not reachable.')
   }
-  if (!res.ok) throw new Error(`The server could not process this (error ${res.status}).`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(
+      body?.error?.message ?? `The server could not process this (error ${res.status}).`
+    )
+  }
   return res.json()
 }
 
@@ -127,6 +132,6 @@ export async function processAudio(blob, filename) {
 
 /** The prepared sample visit, after a pause that stands in for the AI. */
 export async function simulateVisit() {
-  await new Promise((resolve) => setTimeout(resolve, 2200))
+  await new Promise((resolve) => setTimeout(resolve, 1100))
   return { ...SAMPLE_VISIT, id: `sample_${Date.now()}`, timestamp: clockTime() }
 }
