@@ -153,10 +153,10 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
   const message = localError || error
 
   return (
-    <section aria-label="Record a visit" className="card p-5 sm:p-6">
+    <section aria-label="Record a visit" className="card animate-rise p-5 sm:p-6">
       <div className="flex min-h-[176px] flex-col items-center justify-center text-center">
         {busy ? (
-          <div role="status" className="flex flex-col items-center">
+          <div role="status" className="flex animate-pop flex-col items-center">
             <LoaderCircle size={44} strokeWidth={1.75} className="animate-spin text-accent" />
             <p className="mt-5 max-w-[260px] animate-pulse font-medium text-ink">
               Listening to Hinglish audio &amp; extracting report...
@@ -164,7 +164,11 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
           </div>
         ) : recording ? (
           <>
-            <p className="text-4xl font-semibold tabular-nums tracking-tight" role="timer">
+            <p
+              className="flex animate-pop items-center gap-3 text-4xl font-semibold tabular-nums tracking-tight"
+              role="timer"
+            >
+              <span aria-hidden="true" className="h-3 w-3 animate-blink rounded-full bg-danger" />
               {formatTimer(seconds)}
             </p>
             <div
@@ -196,8 +200,12 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             disabled={starting}
             className="group flex flex-col items-center rounded-xl px-4 py-2 disabled:opacity-60"
           >
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-white transition-colors group-hover:bg-accent-dark">
-              <Mic size={30} strokeWidth={1.75} />
+            <span className="relative flex h-20 w-20 items-center justify-center transition duration-200 group-hover:scale-105 group-active:scale-95">
+              <span className="absolute inset-0 animate-ripple rounded-full bg-accent" />
+              <span className="absolute inset-0 animate-ripple rounded-full bg-accent [animation-delay:1.3s]" />
+              <span className="relative flex h-full w-full items-center justify-center rounded-full bg-accent text-white transition-colors group-hover:bg-accent-dark">
+                <Mic size={30} strokeWidth={1.75} />
+              </span>
             </span>
             <span className="mt-4 text-base font-semibold">Record Visit Note</span>
             <span className="mt-1 text-sm text-muted">
@@ -212,9 +220,9 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
       {message && (
         <p
           role="alert"
-          className="mt-4 flex gap-2 rounded-lg bg-danger/10 px-3 py-2.5 text-sm"
+          className="mt-4 flex animate-rise gap-2 rounded-lg bg-danger/10 px-3 py-2.5 text-sm"
         >
-          <AlertCircle size={17} className="mt-0.5 shrink-0 text-danger" />
+          <AlertCircle size={17} className="mt-0.5 shrink-0 animate-shake text-danger" />
           {message}
         </p>
       )}

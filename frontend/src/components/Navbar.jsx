@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 
 const VIEWS = [
@@ -14,6 +15,21 @@ const STATUS = {
 
 export default function Navbar({ view, onViewChange, status, onReconnect }) {
   const { label, dot } = STATUS[status]
+  const navRef = useRef(null)
+  const [thumb, setThumb] = useState(null)
+
+  // The white thumb slides to whichever view is active.
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    const measure = () => {
+      const active = nav.querySelector('[aria-pressed=true]')
+      setThumb({ left: active.offsetLeft, width: active.offsetWidth })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [view])
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-white">
@@ -24,18 +40,26 @@ export default function Navbar({ view, onViewChange, status, onReconnect }) {
         </div>
 
         <nav
+          ref={navRef}
           aria-label="View"
-          className="order-last flex w-full rounded-lg bg-canvas p-1 lg:order-none lg:w-auto"
+          className="relative order-last flex w-full rounded-lg bg-canvas p-1 lg:order-none lg:w-auto"
         >
+          {thumb && (
+            <span
+              aria-hidden="true"
+              style={thumb}
+              className="absolute inset-y-1 rounded-md bg-white ring-1 ring-line transition-[left,width] duration-300 ease-out"
+            />
+          )}
           {VIEWS.map((v) => (
             <button
               key={v.id}
               type="button"
               aria-pressed={view === v.id}
               onClick={() => onViewChange(v.id)}
-              className={`${v.className} min-h-9 flex-1 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors lg:px-4 ${
+              className={`${v.className} relative min-h-9 flex-1 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors lg:px-4 ${
                 view === v.id
-                  ? 'bg-white text-ink ring-1 ring-line'
+                  ? 'text-ink'
                   : 'text-muted hover:text-ink'
               }`}
             >
@@ -51,7 +75,7 @@ export default function Navbar({ view, onViewChange, status, onReconnect }) {
               onClick={onReconnect}
               aria-label="Retry backend connection"
               title="Retry backend connection"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-canvas hover:text-ink"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition duration-300 hover:rotate-90 hover:bg-canvas hover:text-ink"
             >
               <RotateCw size={16} />
             </button>
@@ -60,7 +84,7 @@ export default function Navbar({ view, onViewChange, status, onReconnect }) {
             role="status"
             className="flex items-center gap-2 whitespace-nowrap text-sm text-muted"
           >
-            <span className={`h-2 w-2 rounded-full ${dot}`} />
+            <span className={`h-2 w-2 rounded-full ${dot} ${status === 'demo' ? '' : 'animate-blink'}`} />
             {label}
           </p>
         </div>

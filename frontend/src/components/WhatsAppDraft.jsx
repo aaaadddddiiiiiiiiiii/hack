@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Send } from 'lucide-react'
 
-export default function WhatsAppDraft({ draft, onChange }) {
+export default function WhatsAppDraft({ draft, onChange, onCopied }) {
   const [copyState, setCopyState] = useState('idle')
   const textRef = useRef(null)
 
@@ -29,6 +29,7 @@ export default function WhatsAppDraft({ draft, onChange }) {
     try {
       await navigator.clipboard.writeText(draft)
       setCopyState('copied')
+      onCopied()
     } catch {
       textRef.current.select()
       setCopyState('failed')
@@ -66,7 +67,7 @@ export default function WhatsAppDraft({ draft, onChange }) {
           Send on WhatsApp
         </a>
         <button type="button" onClick={copy} disabled={empty} className="btn-quiet flex-1 whitespace-nowrap px-3">
-          {copyState === 'copied' ? <Check size={16} /> : <Copy size={16} />}
+          {copyState === 'copied' ? <Check size={16} className="animate-pop" /> : <Copy size={16} />}
           <span aria-live="polite">
             {{ idle: 'Copy Message', copied: 'Copied!', failed: 'Press Ctrl/⌘ C' }[copyState]}
           </span>

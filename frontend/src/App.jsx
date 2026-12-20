@@ -4,6 +4,8 @@ import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
 import ManagerDashboard from './components/ManagerDashboard'
+import ReportPopup from './components/ReportPopup'
+import Toasts from './components/Toasts'
 
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
 
@@ -18,7 +20,13 @@ export default function App() {
   // Rep edits, kept per visit so switching rows never loses them.
   const [drafts, setDrafts] = useState({})
   const [doneSteps, setDoneSteps] = useState({})
+  const [popup, setPopup] = useState(null)
+  const [toasts, setToasts] = useState([])
+  const toastId = useRef(0)
   const reportRef = useRef(null)
+
+  const notify = (text, tone = 'success') =>
+    setToasts((list) => [...list.slice(-2), { id: ++toastId.current, text, tone }])
 
   const connect = useCallback(async () => {
     setStatus('checking')
@@ -27,9 +35,11 @@ export default function App() {
       setVisits(list)
       setSelectedId(list[0]?.id ?? null)
       setStatus('live')
+      return true
     } catch {
       // Keep whatever was recorded this session.
       setStatus('demo')
+      return false
     }
   }, [])
 
@@ -37,10 +47,16 @@ export default function App() {
     connect()
   }, [connect])
 
-  // Below desktop the panels stack, so bring the report to the reader.
+  async function reconnect() {
+    if (await connect()) notify('Backend connected')
+    else notify('Backend is still offline', 'warning')
+  }
+
   function revealReport() {
-    if (isDesktop()) return
-    requestAnimationFrame(() => reportRef.current?.scrollIntoView({ block: 'start' }))
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() =>
+      reportRef.current?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+    )
   }
 
   async function analyze(getVisit) {
@@ -51,7 +67,7 @@ export default function App() {
       setVisits((list) => [visit, ...list.filter((v) => v.id !== visit.id)])
       setSelectedId(visit.id)
       setNewId(visit.id)
-      revealReport()
+      setPopup(visit)
     } catch (err) {
       setError(`${err.message} Please try again, or use the sample note.`)
     } finally {
@@ -79,7 +95,15 @@ export default function App() {
 
   function selectVisit(id) {
     setSelectedId(id)
-    revealReport()
+    // Below desktop the panels stack, so bring the report to the reader.
+    if (!isDesktop()) revealReport()
+  }
+
+  function changeDone(done) {
+    const before = doneSteps[selected.id] ?? []
+    setDoneSteps((all) => ({ ...all, [selected.id]: done }))
+    if (done.length < before.length) return
+    notify(done.length === selected.next_steps.length ? 'All next steps done' : 'Step completed')
   }
 
   const selected = visits.find((v) => v.id === selectedId) ?? null
@@ -102,7 +126,8 @@ export default function App() {
         draft={drafts[selected?.id] ?? selected?.whatsapp_draft ?? ''}
         onDraftChange={(text) => setDrafts((all) => ({ ...all, [selected.id]: text }))}
         done={doneSteps[selected?.id] ?? []}
-        onDoneChange={(done) => setDoneSteps((all) => ({ ...all, [selected.id]: done }))}
+        onDoneChange={changeDone}
+        onCopied={() => notify('Message copied')}
       />
     </div>
   )
@@ -119,7 +144,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <Navbar view={view} onViewChange={changeView} status={status} onReconnect={connect} />
+      <Navbar view={view} onViewChange={changeView} status={status} onReconnect={reconnect} />
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:py-8">
         {view === 'split' && (
@@ -146,6 +171,22 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {popup && (
+        <ReportPopup
+          key={popup.id}
+          visit={popup}
+          onClose={() => setPopup(null)}
+          onView={() => {
+            setPopup(null)
+            revealReport()
+          }}
+        />
+      )}
+      <Toasts
+        toasts={toasts}
+        onRemove={(id) => setToasts((list) => list.filter((t) => t.id !== id))}
+      />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Search, TriangleAlert } from 'lucide-react'
 import { formatDate, formatINR } from '../format'
+import { useCountUp } from '../useCountUp'
 import SentimentBadge from './SentimentBadge'
 
 const FILTERS = [
@@ -35,17 +36,18 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
         <p className="text-sm text-muted">{today}</p>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1.5fr_1fr] sm:gap-4">
+      <dl className="stagger mt-4 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1.5fr_1fr] sm:gap-4">
         <Kpi label="Total Visits Today" value={visits.length} />
         <Kpi
           label="Total Payment Promises"
-          value={formatINR(promisedTotal)}
+          value={promisedTotal}
+          format={formatINR}
           className="order-first col-span-2 sm:order-none sm:col-span-1"
         />
         <Kpi label="Active Risk Alerts" value={riskCount} alert={riskCount > 0} />
       </dl>
 
-      <div className="card mt-4 overflow-hidden">
+      <div className="card mt-4 animate-rise overflow-hidden [animation-delay:200ms]">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3 sm:p-4">
           <div className="relative min-w-[220px] flex-1">
             <Search
@@ -95,10 +97,11 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {shown.map((v) => (
+              {shown.map((v, index) => (
                 <Row
                   key={v.id}
                   visit={v}
+                  index={index}
                   selected={v.id === selectedId}
                   isNew={v.id === newId}
                   onSelect={() => onSelect(v.id)}
@@ -113,43 +116,55 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
             ))}
           </div>
         ) : (
-          <p className="px-5 py-12 text-center text-muted">
+          <div className="animate-rise px-5 py-12 text-center text-muted">
+            <div aria-hidden="true" className="mb-4 flex h-8 items-center justify-center gap-1">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  style={{ animationDelay: `${i * 140}ms` }}
+                  className="h-full w-1 animate-bar rounded-full bg-accent/40"
+                />
+              ))}
+            </div>
             {visits.length === 0
               ? 'No visits yet. The first recorded note will appear here.'
               : 'No visits match this search and filter.'}
-          </p>
+          </div>
         )}
       </div>
     </section>
   )
 }
 
-function Kpi({ label, value, alert = false, className = '' }) {
+function Kpi({ label, value, format = String, alert = false, className = '' }) {
+  const counted = useCountUp(value)
+
   return (
     <div
       className={`card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 ${className}`}
     >
       <dt className="text-sm leading-snug text-muted">{label}</dt>
       <dd
-        className={`text-3xl font-semibold leading-none tracking-tight tabular-nums ${
+        className={`text-3xl font-semibold leading-none tracking-tight tabular-nums transition-colors ${
           alert ? 'text-danger' : ''
         }`}
       >
-        {value}
+        {format(counted)}
       </dd>
     </div>
   )
 }
 
-function Row({ visit, selected, isNew, onSelect }) {
+function Row({ visit, index, selected, isNew, onSelect }) {
   const { payment_amount, payment_due_date } = visit.promised
 
   return (
     <tr
       onClick={onSelect}
+      style={isNew ? undefined : { animationDelay: `${Math.min(index, 8) * 50}ms` }}
       className={`cursor-pointer align-top transition-colors ${
         selected ? 'bg-accent/5' : 'hover:bg-canvas'
-      } ${isNew ? 'animate-arrive' : ''}`}
+      } ${isNew ? 'animate-arrive' : 'animate-rise'}`}
     >
       <td className="py-3.5 pl-4 pr-3 sm:pl-5 xl:w-[23%]">
         <button

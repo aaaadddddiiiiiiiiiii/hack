@@ -3,10 +3,10 @@ import { formatDate, formatINR } from '../format'
 import SentimentBadge from './SentimentBadge'
 import WhatsAppDraft from './WhatsAppDraft'
 
-export default function ReportCard({ visit, draft, onDraftChange, done, onDoneChange }) {
+export default function ReportCard({ visit, draft, onDraftChange, done, onDoneChange, onCopied }) {
   if (!visit) {
     return (
-      <section className="card p-6 text-center text-muted">
+      <section className="card animate-rise p-6 text-center text-muted">
         Record a note or choose a visit to see its report here.
       </section>
     )
@@ -18,7 +18,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
     onDoneChange(done.includes(index) ? done.filter((i) => i !== index) : [...done, index])
 
   return (
-    <article aria-label={`Visit report: ${visit.client_name}`} className="card overflow-hidden">
+    <article aria-label={`Visit report: ${visit.client_name}`} className="card animate-rise overflow-hidden">
       <header className="flex items-start justify-between gap-3 px-5 pb-4 pt-5 sm:px-6">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold leading-tight tracking-tight">{visit.client_name}</h2>
@@ -33,7 +33,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
 
       {visit.risk_alert && (
         <div className="flex gap-2.5 border-y border-danger/20 bg-danger/10 px-5 py-3 sm:px-6">
-          <TriangleAlert size={17} className="mt-0.5 shrink-0 text-danger" />
+          <TriangleAlert size={17} className="mt-0.5 shrink-0 animate-shake text-danger" />
           <p className="font-medium leading-snug">
             <span className="sr-only">Risk alert: </span>
             {visit.risk_alert}
@@ -41,7 +41,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
         </div>
       )}
 
-      <div className="space-y-6 px-5 py-5 sm:px-6">
+      <div className="stagger space-y-6 px-5 py-5 sm:px-6">
         <p className="leading-relaxed">{visit.visit_summary}</p>
 
         {visit.discussed.length > 0 && (
@@ -89,10 +89,10 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
                             : 'border-muted bg-white'
                         }`}
                       >
-                        {checked && <Check size={14} strokeWidth={3} />}
+                        {checked && <Check size={14} strokeWidth={3} className="animate-pop" />}
                       </span>
                       <span
-                        className={`min-w-0 flex-1 leading-snug ${
+                        className={`min-w-0 flex-1 leading-snug transition-colors ${
                           checked ? 'text-muted line-through' : 'text-ink'
                         }`}
                       >
@@ -130,7 +130,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
         )}
       </div>
 
-      <WhatsAppDraft draft={draft} onChange={onDraftChange} />
+      <WhatsAppDraft draft={draft} onChange={onDraftChange} onCopied={onCopied} />
     </article>
   )
 }
