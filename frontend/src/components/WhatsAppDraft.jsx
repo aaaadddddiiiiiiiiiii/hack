@@ -1,55 +1,78 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, Copy, Send } from 'lucide-react'
 
-/**
- * Editable WhatsApp follow-up message, with copy + open-in-WhatsApp.
- * Seeded from visit.whatsapp_draft; the rep can edit before sending.
- */
-export default function WhatsAppDraft({ visit }) {
-  const [text, setText] = useState(visit?.whatsapp_draft ?? '')
-  const [copied, setCopied] = useState(false)
+export default function WhatsAppDraft({ draft, onChange }) {
+  const [copyState, setCopyState] = useState('idle')
+  const textRef = useRef(null)
+
+  // Grow the bubble with the message, the way a chat does.
+  useEffect(() => {
+    const el = textRef.current
+    const fit = () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+    fit()
+    document.fonts.ready.then(fit)
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [draft])
 
   useEffect(() => {
-    setText(visit?.whatsapp_draft ?? '')
-    setCopied(false)
-  }, [visit?.id, visit?.whatsapp_draft])
-
-  if (!visit) return null
+    if (copyState === 'idle') return
+    const timer = setTimeout(() => setCopyState('idle'), 2000)
+    return () => clearTimeout(timer)
+  }, [copyState])
 
   async function copy() {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+    try {
+      await navigator.clipboard.writeText(draft)
+      setCopyState('copied')
+    } catch {
+      textRef.current.select()
+      setCopyState('failed')
+    }
   }
 
+  const empty = !draft.trim()
+
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold text-slate-900">WhatsApp follow-up</h2>
-      <p className="mt-1 text-sm text-slate-500">Edit before sending.</p>
+    <section className="border-t border-slate-200 bg-[#efeae2] px-5 py-5 sm:px-6">
+      <label htmlFor="whatsapp-draft" className="section-title">
+        WhatsApp Follow-Up Draft
+      </label>
+      <div className="mt-2.5 rounded-xl rounded-tr-none bg-[#d9fdd3] shadow-card">
+        <textarea
+          id="whatsapp-draft"
+          ref={textRef}
+          value={draft}
+          onChange={(e) => onChange(e.target.value)}
+          rows={3}
+          placeholder="Write a follow-up message"
+          className="block w-full resize-none overflow-hidden rounded-xl rounded-tr-none bg-transparent px-3.5 py-3 leading-snug text-slate-900 placeholder:text-slate-500"
+        />
+      </div>
 
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={5}
-        className="mt-3 w-full resize-y rounded-lg border border-slate-200 p-3 text-sm text-slate-800 focus:border-slate-400 focus:outline-none"
-      />
-
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={copy}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+      <div className="mt-3 flex flex-wrap gap-2">
         <a
-          href={`https://wa.me/?text=${encodeURIComponent(text)}`}
+          href={empty ? undefined : `https://wa.me/?text=${encodeURIComponent(draft)}`}
           target="_blank"
           rel="noreferrer"
-          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          aria-disabled={empty}
+          className={`btn flex-1 whitespace-nowrap bg-emerald-700 text-white hover:bg-emerald-800 ${
+            empty ? 'pointer-events-none opacity-50' : ''
+          }`}
         >
-          Open in WhatsApp
+          <Send size={16} />
+          Send on WhatsApp
         </a>
+        <button type="button" onClick={copy} disabled={empty} className="btn-quiet flex-1 whitespace-nowrap sm:flex-none">
+          {copyState === 'copied' ? <Check size={16} /> : <Copy size={16} />}
+          <span aria-live="polite">
+            {{ idle: 'Copy Message', copied: 'Copied!', failed: 'Press Ctrl/⌘ C' }[copyState]}
+          </span>
+        </button>
       </div>
-    </div>
+    </section>
   )
 }

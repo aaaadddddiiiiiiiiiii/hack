@@ -1,59 +1,150 @@
-import { useEffect, useState } from 'react'
-import { getDueToday, getSamples, getVisits, processAudio, processTranscript } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getVisits, OfflineError, processAudio, simulateVisit } from './api'
+import { MOCK_VISITS } from './mockData'
+import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
-import WhatsAppDraft from './components/WhatsAppDraft'
 import ManagerDashboard from './components/ManagerDashboard'
 
-// TODO (Dev A): tabs, loading states, error toasts. This is the wiring only.
+const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
+
 export default function App() {
+  const [view, setView] = useState(() => (isDesktop() ? 'split' : 'rep'))
+  const [status, setStatus] = useState('checking')
   const [visits, setVisits] = useState([])
-  const [dueToday, setDueToday] = useState([])
-  const [samples, setSamples] = useState([])
-  const [current, setCurrent] = useState(null)
+  const [selectedId, setSelectedId] = useState(null)
+  const [newId, setNewId] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // Rep edits, kept per visit so switching rows never loses them.
+  const [drafts, setDrafts] = useState({})
+  const [doneSteps, setDoneSteps] = useState({})
+  const reportRef = useRef(null)
 
-  async function refresh() {
-    const [all, due] = await Promise.all([getVisits(), getDueToday()])
-    setVisits(all)
-    setDueToday(due)
-  }
-
-  useEffect(() => {
-    getSamples().then(setSamples).catch(() => {})
-    refresh().catch(() => {})
+  const connect = useCallback(async () => {
+    setStatus('checking')
+    let list = MOCK_VISITS
+    try {
+      list = await getVisits()
+      setStatus('live')
+    } catch {
+      setStatus('demo')
+    }
+    setVisits(list)
+    setSelectedId(list[0]?.id ?? null)
   }, [])
 
-  async function handle(fn) {
+  useEffect(() => {
+    connect()
+  }, [connect])
+
+  // Below desktop the panels stack, so bring the report to the reader.
+  function revealReport() {
+    if (isDesktop()) return
+    requestAnimationFrame(() => reportRef.current?.scrollIntoView({ block: 'start' }))
+  }
+
+  async function analyze(getVisit) {
     setBusy(true)
+    setError('')
     try {
-      setCurrent(await fn())
-      await refresh()
+      const visit = await getVisit()
+      setVisits((list) => [visit, ...list.filter((v) => v.id !== visit.id)])
+      setSelectedId(visit.id)
+      setNewId(visit.id)
+      revealReport()
+    } catch (err) {
+      setError(`${err.message} Please try again, or use the sample note.`)
     } finally {
       setBusy(false)
     }
   }
 
+  const analyzeAudio = (blob, filename) =>
+    analyze(async () => {
+      if (status === 'demo') return simulateVisit()
+      try {
+        return await processAudio(blob, filename)
+      } catch (err) {
+        if (!(err instanceof OfflineError)) throw err
+        setStatus('demo')
+        return simulateVisit()
+      }
+    })
+
+  function changeView(next) {
+    setView(next)
+    window.scrollTo(0, 0)
+  }
+
+  function selectVisit(id) {
+    setSelectedId(id)
+    revealReport()
+  }
+
+  const selected = visits.find((v) => v.id === selectedId) ?? null
+
+  const recorder = (
+    <VoiceRecorder
+      busy={busy}
+      error={error}
+      demo={status === 'demo'}
+      onAudio={analyzeAudio}
+      onSample={() => analyze(simulateVisit)}
+    />
+  )
+
+  const report = (
+    <div ref={reportRef} className="scroll-mt-32 lg:scroll-mt-24">
+      <ReportCard
+        key={selected?.id}
+        visit={selected}
+        draft={drafts[selected?.id] ?? selected?.whatsapp_draft ?? ''}
+        onDraftChange={(text) => setDrafts((all) => ({ ...all, [selected.id]: text }))}
+        done={doneSteps[selected?.id] ?? []}
+        onDoneChange={(done) => setDoneSteps((all) => ({ ...all, [selected.id]: done }))}
+      />
+    </div>
+  )
+
+  const dashboard = (
+    <ManagerDashboard
+      visits={visits}
+      loading={status === 'checking' && visits.length === 0}
+      selectedId={selectedId}
+      newId={newId}
+      onSelect={selectVisit}
+    />
+  )
+
   return (
-    <div className="min-h-screen bg-slate-50 p-6">
-      <header className="mx-auto mb-6 max-w-5xl">
-        <h1 className="text-2xl font-bold text-slate-900">VoiceBeat</h1>
-        <p className="text-sm text-slate-500">Hinglish voice note to visit report.</p>
-      </header>
+    <div className="min-h-screen">
+      <Navbar view={view} onViewChange={changeView} status={status} onReconnect={connect} />
 
-      <main className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
-        <div className="space-y-6">
-          <VoiceRecorder
-            samples={samples}
-            busy={busy}
-            onAudio={(blob) => handle(() => processAudio(blob))}
-            onTranscript={(text) => handle(() => processTranscript(text))}
-          />
-          <ReportCard visit={current} />
-          <WhatsAppDraft visit={current} />
-        </div>
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:py-8">
+        {view === 'split' && (
+          <div className="grid items-start gap-6 lg:grid-cols-[400px_minmax(0,1fr)] xl:gap-8">
+            <div className="min-w-0 space-y-6">
+              {recorder}
+              {report}
+            </div>
+            <div className="min-w-0 lg:sticky lg:top-24">{dashboard}</div>
+          </div>
+        )}
 
-        <ManagerDashboard visits={visits} dueToday={dueToday} onSelect={setCurrent} />
+        {view === 'rep' && (
+          <div className="mx-auto max-w-md space-y-6">
+            {recorder}
+            {report}
+          </div>
+        )}
+
+        {view === 'manager' && (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px] xl:gap-8">
+            <div className="min-w-0">{dashboard}</div>
+            <div className="min-w-0">{report}</div>
+          </div>
+        )}
       </main>
     </div>
   )
