@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVisits, OfflineError, processAudio, simulateVisit } from './api'
-import { MOCK_VISITS } from './mockData'
 import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
@@ -23,15 +22,15 @@ export default function App() {
 
   const connect = useCallback(async () => {
     setStatus('checking')
-    let list = MOCK_VISITS
     try {
-      list = await getVisits()
+      const list = await getVisits()
+      setVisits(list)
+      setSelectedId(list[0]?.id ?? null)
       setStatus('live')
     } catch {
+      // Keep whatever was recorded this session.
       setStatus('demo')
     }
-    setVisits(list)
-    setSelectedId(list[0]?.id ?? null)
   }, [])
 
   useEffect(() => {
