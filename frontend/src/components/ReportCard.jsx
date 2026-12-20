@@ -6,7 +6,7 @@ import WhatsAppDraft from './WhatsAppDraft'
 export default function ReportCard({ visit, draft, onDraftChange, done, onDoneChange }) {
   if (!visit) {
     return (
-      <section className="card p-6 text-center text-slate-500">
+      <section className="card p-6 text-center text-muted">
         Record a note or choose a visit to see its report here.
       </section>
     )
@@ -21,8 +21,8 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
     <article aria-label={`Visit report: ${visit.client_name}`} className="card overflow-hidden">
       <header className="flex items-start justify-between gap-3 px-5 pb-4 pt-5 sm:px-6">
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold leading-tight tracking-tight">{visit.client_name}</h2>
-          <p className="mt-0.5 text-[15px] text-slate-500">
+          <h2 className="text-xl font-semibold leading-tight tracking-tight">{visit.client_name}</h2>
+          <p className="mt-1 text-sm text-muted">
             {visit.timestamp ? `Visited at ${visit.timestamp}` : 'Visit time not recorded'}
           </p>
         </div>
@@ -32,9 +32,9 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
       </header>
 
       {visit.risk_alert && (
-        <div className="flex gap-2.5 bg-rose-700 px-5 py-3 text-white sm:px-6">
-          <TriangleAlert size={18} className="mt-0.5 shrink-0" />
-          <p className="leading-snug">
+        <div className="flex gap-2.5 border-y border-danger/20 bg-danger/10 px-5 py-3 sm:px-6">
+          <TriangleAlert size={17} className="mt-0.5 shrink-0 text-danger" />
+          <p className="font-medium leading-snug">
             <span className="sr-only">Risk alert: </span>
             {visit.risk_alert}
           </p>
@@ -42,12 +42,12 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
       )}
 
       <div className="space-y-6 px-5 py-5 sm:px-6">
-        <p className="text-[17px] leading-snug text-slate-800">{visit.visit_summary}</p>
+        <p className="leading-relaxed">{visit.visit_summary}</p>
 
         {visit.discussed.length > 0 && (
           <section>
             <h3 className="section-title">What Was Discussed</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5 leading-snug text-slate-700 marker:text-slate-400">
+            <ul className="mt-2 list-disc space-y-1 pl-5 leading-snug text-ink marker:text-muted">
               {visit.discussed.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -57,7 +57,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
 
         <section>
           <h3 className="section-title">What Was Promised</h3>
-          <dl className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+          <dl className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line">
             <Promised label="Order" value={order_items} className="col-span-2" />
             <Promised
               label="Payment"
@@ -70,7 +70,7 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
         {visit.next_steps.length > 0 && (
           <section>
             <h3 className="section-title">Next Steps</h3>
-            <ul className="mt-1 divide-y divide-slate-100">
+            <ul className="mt-1 divide-y divide-line">
               {visit.next_steps.map((step, index) => {
                 const checked = done.includes(index)
                 return (
@@ -83,23 +83,23 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
                         className="peer sr-only"
                       />
                       <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-600 peer-focus-visible:ring-offset-2 ${
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 ${
                           checked
-                            ? 'border-indigo-700 bg-indigo-700 text-white'
-                            : 'border-slate-400 bg-white'
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-muted bg-white'
                         }`}
                       >
                         {checked && <Check size={14} strokeWidth={3} />}
                       </span>
                       <span
                         className={`min-w-0 flex-1 leading-snug ${
-                          checked ? 'text-slate-500 line-through' : 'text-slate-800'
+                          checked ? 'text-muted line-through' : 'text-ink'
                         }`}
                       >
                         {step.action}
                       </span>
                       {step.due_date && (
-                        <span className="flex shrink-0 items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-sm text-slate-700">
+                        <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted">
                           <CalendarDays size={13} />
                           {formatDate(step.due_date)}
                         </span>
@@ -119,9 +119,9 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
               {visit.missing_info.map((item) => (
                 <li
                   key={item}
-                  className="flex items-center gap-1.5 rounded-2xl bg-amber-100 px-3 py-1 text-sm font-medium leading-snug text-amber-900"
+                  className="flex items-center gap-1.5 rounded-md bg-warning/15 px-2.5 py-1 text-sm leading-snug"
                 >
-                  <TriangleAlert size={14} className="shrink-0" />
+                  <TriangleAlert size={14} className="shrink-0 text-warning" />
                   {item}
                 </li>
               ))}
@@ -138,10 +138,10 @@ export default function ReportCard({ visit, draft, onDraftChange, done, onDoneCh
 function Promised({ label, value, className = '' }) {
   return (
     <div className={`bg-white px-3.5 py-2.5 ${className}`}>
-      <dt className="text-sm text-slate-500">{label}</dt>
+      <dt className="text-sm text-muted">{label}</dt>
       <dd
         className={
-          value ? 'text-lg font-semibold leading-snug text-slate-900' : 'leading-snug text-slate-500'
+          value ? 'text-base font-semibold leading-snug text-ink' : 'leading-snug text-muted'
         }
       >
         {value ?? 'Not mentioned'}

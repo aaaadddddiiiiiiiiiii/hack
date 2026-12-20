@@ -1,16 +1,15 @@
-const STYLES = {
-  Positive: 'bg-emerald-50 text-emerald-800',
-  Neutral: 'bg-slate-100 text-slate-700',
-  'At-Risk': 'bg-rose-50 text-rose-700',
+const DOTS = {
+  Positive: 'bg-success',
+  Neutral: 'bg-muted',
+  'At-Risk': 'bg-danger',
 }
 
 /** The current backend does not rate sentiment, so null is a real state. */
 export default function SentimentBadge({ sentiment }) {
-  if (!STYLES[sentiment]) return <span className="text-sm text-slate-500">Not rated</span>
+  if (!DOTS[sentiment]) return <span className="text-sm text-muted">Not rated</span>
   return (
-    <span
-      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-medium ${STYLES[sentiment]}`}
-    >
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium">
+      <span className={`h-2 w-2 rounded-full ${DOTS[sentiment]}`} />
       {sentiment}
     </span>
   )

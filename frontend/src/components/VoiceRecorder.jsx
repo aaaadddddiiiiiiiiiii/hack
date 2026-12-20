@@ -154,11 +154,11 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
 
   return (
     <section aria-label="Record a visit" className="card p-5 sm:p-6">
-      <div className="flex min-h-[204px] flex-col items-center justify-center text-center">
+      <div className="flex min-h-[176px] flex-col items-center justify-center text-center">
         {busy ? (
           <div role="status" className="flex flex-col items-center">
-            <LoaderCircle size={44} strokeWidth={1.75} className="animate-spin text-indigo-700" />
-            <p className="mt-5 max-w-[260px] animate-pulse font-medium text-slate-700">
+            <LoaderCircle size={44} strokeWidth={1.75} className="animate-spin text-accent" />
+            <p className="mt-5 max-w-[260px] animate-pulse font-medium text-ink">
               Listening to Hinglish audio &amp; extracting report...
             </p>
           </div>
@@ -175,7 +175,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
               {Array.from({ length: BAR_COUNT }, (_, i) => (
                 <span
                   key={i}
-                  className="h-full w-1 rounded-full bg-indigo-700"
+                  className="h-full w-1 rounded-full bg-accent"
                   style={{ transform: 'scaleY(0.07)' }}
                 />
               ))}
@@ -183,7 +183,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             <button
               type="button"
               onClick={stop}
-              className="btn w-full bg-indigo-700 text-white hover:bg-indigo-800"
+              className="btn w-full bg-accent text-white hover:bg-accent-dark"
             >
               <Square size={15} fill="currentColor" />
               Stop &amp; Analyze
@@ -194,13 +194,13 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             type="button"
             onClick={start}
             disabled={starting}
-            className="group flex flex-col items-center rounded-2xl px-4 py-2 disabled:opacity-60"
+            className="group flex flex-col items-center rounded-xl px-4 py-2 disabled:opacity-60"
           >
-            <span className="flex h-24 w-24 items-center justify-center rounded-full bg-indigo-700 text-white shadow-[0_0_0_10px_#e0e7ff] transition group-hover:bg-indigo-800 group-hover:shadow-[0_0_0_14px_#e0e7ff]">
-              <Mic size={38} strokeWidth={1.75} />
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-white transition-colors group-hover:bg-accent-dark">
+              <Mic size={30} strokeWidth={1.75} />
             </span>
-            <span className="mt-6 text-xl font-semibold tracking-tight">Record Visit Note</span>
-            <span className="mt-0.5 text-[15px] text-slate-500">
+            <span className="mt-4 text-base font-semibold">Record Visit Note</span>
+            <span className="mt-1 text-sm text-muted">
               {starting
                 ? 'Allow microphone access to start'
                 : 'Hindi, English ya dono. Jaise bolte ho, bolo.'}
@@ -212,22 +212,22 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
       {message && (
         <p
           role="alert"
-          className="mt-4 flex gap-2 rounded-lg bg-rose-50 px-3 py-2.5 text-[15px] leading-snug text-rose-800"
+          className="mt-4 flex gap-2 rounded-lg bg-danger/10 px-3 py-2.5 text-sm"
         >
-          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+          <AlertCircle size={17} className="mt-0.5 shrink-0 text-danger" />
           {message}
         </p>
       )}
 
       {!recording && (
-        <div className="mt-5 space-y-2 border-t border-slate-200 pt-5">
+        <div className="mt-5 space-y-2 border-t border-line pt-5">
           <button
             type="button"
             onClick={trySample}
             disabled={busy || starting}
-            className="btn w-full bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+            className="btn-quiet w-full"
           >
-            <Play size={16} fill="currentColor" />
+            <Play size={16} />
             Try Sample Hinglish Note
           </button>
           <button
@@ -248,7 +248,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             className="hidden"
           />
           {demo && (
-            <p className="pt-1 text-center text-sm text-slate-500">
+            <p className="pt-1 text-center text-sm text-muted">
               Backend offline: your own recordings can’t be analyzed yet.
             </p>
           )}

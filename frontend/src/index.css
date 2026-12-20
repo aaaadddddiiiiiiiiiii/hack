@@ -1,4 +1,4 @@
-@import '@fontsource-variable/anek-latin';
+@import '@fontsource-variable/inter';
 
 @tailwind base;
 @tailwind components;
@@ -6,7 +6,7 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 font-sans text-base text-slate-900 antialiased;
+    @apply bg-canvas font-sans text-[15px] leading-normal text-ink antialiased;
   }
 
   button,
@@ -14,25 +14,25 @@
   input,
   textarea,
   summary {
-    @apply outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2;
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white shadow-card;
+    @apply rounded-xl border border-line bg-white;
   }
 
   .section-title {
-    @apply text-[15px] font-semibold text-slate-900;
+    @apply text-sm font-semibold;
   }
 
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-quiet {
-    @apply btn border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50;
+    @apply btn border border-line bg-white text-ink hover:bg-canvas;
   }
 }
 

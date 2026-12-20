@@ -3,15 +3,22 @@ export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ['"Anek Latin Variable"', 'system-ui', 'sans-serif'],
+      colors: {
+        canvas: '#F7F8FA',
+        ink: '#172033',
+        muted: '#687386',
+        line: '#E5E8EF',
+        accent: { DEFAULT: '#3157A4', dark: '#274787' },
+        success: { DEFAULT: '#16845B', dark: '#116A49' },
+        warning: '#C58A24',
+        danger: '#C74747',
       },
-      boxShadow: {
-        card: '0 1px 2px rgb(15 23 42 / 0.05)',
+      fontFamily: {
+        sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         arrive: {
-          '0%, 40%': { backgroundColor: '#e0e7ff' },
+          '0%, 40%': { backgroundColor: 'rgb(49 87 164 / 0.14)' },
           '100%': { backgroundColor: 'transparent' },
         },
       },
