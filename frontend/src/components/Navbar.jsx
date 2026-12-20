@@ -20,10 +20,7 @@ export default function Navbar({ view, onViewChange, status, onReconnect }) {
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         <div className="flex items-center gap-3">
           <img src="/favicon.svg" alt="" className="h-9 w-9" />
-          <div>
-            <p className="text-xl font-bold leading-none tracking-tight">VoiceCRM</p>
-            <p className="mt-1 hidden text-[13px] leading-none text-slate-500 sm:block">Hinglish Voice-to-Report AI</p>
-          </div>
+          <p className="text-xl font-bold leading-none tracking-tight">VoiceCRM</p>
         </div>
 
         <nav

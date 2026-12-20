@@ -1,4 +1,4 @@
-/** Result of the "Try a sample note" button, and of any recording in demo mode. */
+/** Result of the "Try Sample Hinglish Note" button. */
 export const SAMPLE_VISIT = {
   id: 'visit_101',
   timestamp: '10:15 AM',

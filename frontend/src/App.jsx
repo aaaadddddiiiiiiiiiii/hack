@@ -61,13 +61,14 @@ export default function App() {
 
   const analyzeAudio = (blob, filename) =>
     analyze(async () => {
-      if (status === 'demo') return simulateVisit()
       try {
-        return await processAudio(blob, filename)
+        const visit = await processAudio(blob, filename)
+        setStatus('live')
+        return visit
       } catch (err) {
         if (!(err instanceof OfflineError)) throw err
         setStatus('demo')
-        return simulateVisit()
+        throw new Error('The backend is offline, so this note could not be analyzed.')
       }
     })
 

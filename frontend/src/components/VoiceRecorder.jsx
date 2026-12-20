@@ -249,7 +249,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
           />
           {demo && (
             <p className="pt-1 text-center text-sm text-slate-500">
-              Demo mode: every note returns the sample report.
+              Backend offline: your own recordings can’t be analyzed yet.
             </p>
           )}
         </div>
