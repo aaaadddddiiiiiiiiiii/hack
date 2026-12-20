@@ -4,7 +4,7 @@ import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
 import ManagerDashboard from './components/ManagerDashboard'
-import ReportPopup from './components/ReportPopup'
+import NotePopup from './components/NotePopup'
 import Toasts from './components/Toasts'
 
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
@@ -16,7 +16,6 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [newId, setNewId] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   // Rep edits, kept per visit so switching rows never loses them.
   const [drafts, setDrafts] = useState({})
   const [doneSteps, setDoneSteps] = useState({})
@@ -25,21 +24,18 @@ export default function App() {
   const toastId = useRef(0)
   const reportRef = useRef(null)
 
-  const notify = (text, tone = 'success') =>
-    setToasts((list) => [...list.slice(-2), { id: ++toastId.current, text, tone }])
+  const notify = (text) =>
+    setToasts((list) => [...list.slice(-2), { id: ++toastId.current, text }])
 
   const connect = useCallback(async () => {
-    setStatus('checking')
     try {
       const list = await getVisits()
-      setVisits(list)
-      setSelectedId(list[0]?.id ?? null)
+      // Visits added this session stay on top of the server's list.
+      setVisits((local) => [...local, ...list.filter((v) => !local.some((l) => l.id === v.id))])
+      setSelectedId((id) => id ?? list[0]?.id ?? null)
       setStatus('live')
-      return true
     } catch {
-      // Keep whatever was recorded this session.
-      setStatus('demo')
-      return false
+      setStatus('offline')
     }
   }, [])
 
@@ -47,10 +43,12 @@ export default function App() {
     connect()
   }, [connect])
 
-  async function reconnect() {
-    if (await connect()) notify('Backend connected')
-    else notify('Backend is still offline', 'warning')
-  }
+  // Pick the backend up quietly if it was started after the page opened.
+  useEffect(() => {
+    if (status !== 'offline') return
+    window.addEventListener('focus', connect)
+    return () => window.removeEventListener('focus', connect)
+  }, [status, connect])
 
   function revealReport() {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -61,30 +59,33 @@ export default function App() {
 
   async function analyze(getVisit) {
     setBusy(true)
-    setError('')
+    setPopup({ kind: 'busy' })
     try {
       const visit = await getVisit()
       setVisits((list) => [visit, ...list.filter((v) => v.id !== visit.id)])
       setSelectedId(visit.id)
       setNewId(visit.id)
-      setPopup(visit)
+      setPopup({ kind: 'ready', visit })
     } catch (err) {
-      setError(`${err.message} Please try again, or use the sample note.`)
+      // Keep the way to fetch it, so "Try Again" re-sends the same recording.
+      setPopup({ kind: 'error', message: err.message, retry: () => analyze(getVisit) })
     } finally {
       setBusy(false)
     }
   }
 
+  const analyzeSample = () => analyze(simulateVisit)
+
   const analyzeAudio = (blob, filename) =>
     analyze(async () => {
       try {
         const visit = await processAudio(blob, filename)
-        setStatus('live')
+        if (status === 'offline') connect()
         return visit
       } catch (err) {
         if (!(err instanceof OfflineError)) throw err
-        setStatus('demo')
-        throw new Error('The backend is offline, so this note could not be analyzed.')
+        setStatus('offline')
+        throw new Error('The backend is offline. Start it, then try again to send the same note.')
       }
     })
 
@@ -111,10 +112,8 @@ export default function App() {
   const recorder = (
     <VoiceRecorder
       busy={busy}
-      error={error}
-      demo={status === 'demo'}
       onAudio={analyzeAudio}
-      onSample={() => analyze(simulateVisit)}
+      onSample={analyzeSample}
     />
   )
 
@@ -144,7 +143,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <Navbar view={view} onViewChange={changeView} status={status} onReconnect={reconnect} />
+      <Navbar view={view} onViewChange={changeView} />
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:py-8">
         {view === 'split' && (
@@ -173,9 +172,10 @@ export default function App() {
       </main>
 
       {popup && (
-        <ReportPopup
-          key={popup.id}
-          visit={popup}
+        <NotePopup
+          popup={popup}
+          onRetry={popup.retry}
+          onSample={analyzeSample}
           onClose={() => setPopup(null)}
           onView={() => {
             setPopup(null)

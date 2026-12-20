@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { RotateCw } from 'lucide-react'
 
 const VIEWS = [
   { id: 'split', label: 'Split View', className: 'hidden lg:block' },
@@ -7,14 +6,7 @@ const VIEWS = [
   { id: 'manager', label: 'Manager Dashboard', className: '' },
 ]
 
-const STATUS = {
-  live: { label: 'Backend Live', dot: 'bg-success' },
-  demo: { label: 'Demo Mode', dot: 'bg-warning' },
-  checking: { label: 'Connecting', dot: 'bg-muted' },
-}
-
-export default function Navbar({ view, onViewChange, status, onReconnect }) {
-  const { label, dot } = STATUS[status]
+export default function Navbar({ view, onViewChange }) {
   const navRef = useRef(null)
   const [thumb, setThumb] = useState(null)
 
@@ -67,27 +59,6 @@ export default function Navbar({ view, onViewChange, status, onReconnect }) {
             </button>
           ))}
         </nav>
-
-        <div className="flex items-center gap-1 lg:justify-self-end">
-          {status === 'demo' && (
-            <button
-              type="button"
-              onClick={onReconnect}
-              aria-label="Retry backend connection"
-              title="Retry backend connection"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition duration-300 hover:rotate-90 hover:bg-canvas hover:text-ink"
-            >
-              <RotateCw size={16} />
-            </button>
-          )}
-          <p
-            role="status"
-            className="flex items-center gap-2 whitespace-nowrap text-sm text-muted"
-          >
-            <span className={`h-2 w-2 rounded-full ${dot} ${status === 'demo' ? '' : 'animate-blink'}`} />
-            {label}
-          </p>
-        </div>
       </div>
     </header>
   )

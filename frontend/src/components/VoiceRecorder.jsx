@@ -19,11 +19,11 @@ function pickMimeType() {
   )
 }
 
-export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) {
+export default function VoiceRecorder({ busy, onAudio, onSample }) {
   const [recording, setRecording] = useState(false)
   const [starting, setStarting] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const [localError, setLocalError] = useState('')
+  const [error, setError] = useState('')
   const sessionRef = useRef(null)
   const mountedRef = useRef(false)
   const barsRef = useRef(null)
@@ -74,9 +74,9 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
   }
 
   async function start() {
-    setLocalError('')
+    setError('')
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setLocalError('This browser cannot record audio. Upload an audio file instead.')
+      setError('This browser cannot record audio. Upload an audio file instead.')
       return
     }
 
@@ -103,7 +103,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
         setRecording(false)
         const blob = new Blob(chunks, { type })
         if (blob.size === 0) {
-          setLocalError('Nothing was recorded. Please try again.')
+          setError('Nothing was recorded. Please try again.')
           return
         }
         onAudio(blob, type.includes('mp4') ? 'visit-note.mp4' : 'visit-note.webm')
@@ -122,7 +122,7 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
       setRecording(true)
     } catch (err) {
       stream?.getTracks().forEach((track) => track.stop())
-      setLocalError(MIC_ERRORS[err.name] ?? 'The microphone could not start. Upload an audio file instead.')
+      setError(MIC_ERRORS[err.name] ?? 'The microphone could not start. Upload an audio file instead.')
     } finally {
       setStarting(false)
     }
@@ -138,19 +138,17 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
     event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('audio/') && !AUDIO_EXTENSIONS.test(file.name)) {
-      setLocalError('That is not an audio file. Choose an .mp3, .wav or .webm file.')
+      setError('That is not an audio file. Choose an .mp3, .wav or .webm file.')
       return
     }
-    setLocalError('')
+    setError('')
     onAudio(file, file.name)
   }
 
   function trySample() {
-    setLocalError('')
+    setError('')
     onSample()
   }
-
-  const message = localError || error
 
   return (
     <section aria-label="Record a visit" className="card animate-rise p-5 sm:p-6">
@@ -217,13 +215,13 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
         )}
       </div>
 
-      {message && (
+      {error && (
         <p
           role="alert"
           className="mt-4 flex animate-rise gap-2 rounded-lg bg-danger/10 px-3 py-2.5 text-sm"
         >
           <AlertCircle size={17} className="mt-0.5 shrink-0 animate-shake text-danger" />
-          {message}
+          {error}
         </p>
       )}
 
@@ -255,11 +253,6 @@ export default function VoiceRecorder({ busy, error, demo, onAudio, onSample }) 
             aria-label="Upload audio file"
             className="hidden"
           />
-          {demo && (
-            <p className="pt-1 text-center text-sm text-muted">
-              Backend offline: your own recordings can’t be analyzed yet.
-            </p>
-          )}
         </div>
       )}
     </section>

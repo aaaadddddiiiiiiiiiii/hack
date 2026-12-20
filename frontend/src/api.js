@@ -117,6 +117,6 @@ export async function processAudio(blob, filename) {
 
 /** The prepared sample visit, after a pause that stands in for the AI. */
 export async function simulateVisit() {
-  await new Promise((resolve) => setTimeout(resolve, 2200))
+  await new Promise((resolve) => setTimeout(resolve, 1100))
   return { ...SAMPLE_VISIT, id: `sample_${Date.now()}`, timestamp: clockTime() }
 }

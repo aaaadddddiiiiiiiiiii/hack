@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, CircleCheck } from 'lucide-react'
+import { CircleCheck } from 'lucide-react'
 
 const VISIBLE_MS = 3000
 
@@ -19,7 +19,6 @@ export default function Toasts({ toasts, onRemove }) {
 
 function Toast({ toast, onRemove }) {
   const [leaving, setLeaving] = useState(false)
-  const Icon = toast.tone === 'warning' ? CircleAlert : CircleCheck
 
   useEffect(() => {
     const timer = setTimeout(() => setLeaving(true), VISIBLE_MS)
@@ -33,10 +32,7 @@ function Toast({ toast, onRemove }) {
         leaving ? 'animate-toast-out' : 'animate-toast-in'
       }`}
     >
-      <Icon
-        size={17}
-        className={`shrink-0 ${toast.tone === 'warning' ? 'text-[#F0BE66]' : 'text-[#6FD3AC]'}`}
-      />
+      <CircleCheck size={17} className="shrink-0 text-[#6FD3AC]" />
       {toast.text}
     </p>
   )
