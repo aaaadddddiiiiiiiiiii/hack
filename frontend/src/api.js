@@ -20,7 +20,12 @@ async function request(path, options = {}, timeoutMs = 4000) {
     if (err.name === 'TimeoutError') throw new Error('The server took too long to respond.')
     throw new OfflineError('Backend is not reachable.')
   }
-  if (!res.ok) throw new Error(`The server could not process this (error ${res.status}).`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(
+      body?.error?.message ?? `The server could not process this (error ${res.status}).`
+    )
+  }
   return res.json()
 }
 
@@ -44,10 +49,12 @@ function dateFromText(text) {
 /** CONTRACT.md shape -> VoiceCRM shape. Fields the backend lacks stay empty. */
 function fromContract(v) {
   const promises = v.promises ?? []
-  const payment = promises.find((p) => /payment/i.test(p)) ?? ''
-  const amount = /(?:₹|rs\.?)\s*([\d,]+)/i.exec(payment)
+  // The amount and the date can sit in different promises, e.g. "Payment to be
+  // cleared today" and "Pending dues of Rs 15000 to be cleared".
+  const payments = promises.filter((p) => /\b(pay\w*|paid|dues?|pending|clear\w*)\b/i.test(p))
+  const amount = payments.map((p) => /(?:₹|\brs\.?)\s*(\d[\d,]*)/i.exec(p)).find(Boolean)
   const orderItems = (v.order_summary ?? '').replace(/\s*requested$/i, '') || null
-  const paymentDate = payment ? dateFromText(payment) : null
+  const paymentDate = payments.map(dateFromText).find(Boolean) ?? null
 
   const missing = []
   if (!orderItems) missing.push('Order not mentioned')
@@ -75,6 +82,7 @@ function fromContract(v) {
     missing_info: missing,
     risk_alert: null,
     sentiment: null,
+    is_due_today: v.is_due_today,
     whatsapp_draft: v.whatsapp_draft,
   }
 }
@@ -97,14 +105,21 @@ export function toVisit(raw) {
     missing_info: v.missing_info ?? [],
     risk_alert: v.risk_alert || null,
     sentiment: v.sentiment ?? null,
+    is_due_today: Boolean(v.is_due_today),
     whatsapp_draft: v.whatsapp_draft ?? '',
   }
 }
 
-/** GET /api/visits, newest first. */
+/** GET /api/health: 'live', or 'mock' when recordings get a canned transcript. */
+export async function getMode() {
+  const health = await request('/api/health')
+  return health.stt === 'mock' ? 'mock' : 'live'
+}
+
+/** GET /api/visits. The backend already sends newest first. */
 export async function getVisits() {
   const data = await request('/api/visits')
-  return data.map(toVisit).reverse()
+  return data.map(toVisit)
 }
 
 /** POST /api/visits/process with an audio file. */

@@ -1,27 +1,14 @@
-# VoiceBeat — Shared API Contract
+# VoiceBeat - Frozen API Contract
 
-**Single source of truth. Do not rename keys. Do not change shapes.**
-Backend (Dev B) returns exactly this. Frontend (Dev A) reads exactly this.
+**Single source of truth. Do not rename keys, reorder them, wrap responses, or emit null.**
 
 Backend base URL: `http://localhost:8000`
 
 ---
 
-## Endpoints
+## Visit object
 
-| Method | Path | Body | Returns |
-| --- | --- | --- | --- |
-| `POST` | `/api/visits/process` | multipart `file` (audio) **OR** JSON `{ "transcript": "..." }` | one Visit Report |
-| `GET` | `/api/visits` | — | array of Visit Reports |
-| `GET` | `/api/visits/due-today` | — | array of Visit Reports where `is_due_today` is `true` |
-
-Extras (non-contract, safe to ignore): `GET /api/health`, `GET /api/samples`.
-
----
-
-## Visit Report JSON
-
-Every endpoint that returns a visit returns **this exact shape**:
+Every endpoint that returns a visit returns **exactly these keys, in this order**:
 
 ```json
 {
@@ -38,26 +25,64 @@ Every endpoint that returns a visit returns **this exact shape**:
 }
 ```
 
-### Field rules
-
-| Field | Type | Notes |
+| Field | Type | Rule |
 | --- | --- | --- |
-| `id` | string | `visit_01`, `visit_02`, … — never null |
-| `transcript` | string | Hinglish, as spoken |
-| `shop_name` | string | `"Unknown Shop"` if not extractable |
-| `products_discussed` | string[] | `[]` if none, never null |
-| `order_summary` | string | `""` if no order |
-| `promises` | string[] | `[]` if none, never null |
-| `next_steps` | string[] | `[]` if none, never null |
-| `follow_up_date` | string \| null | `YYYY-MM-DD` only |
-| `is_due_today` | boolean | computed server-side on every read |
-| `whatsapp_draft` | string | ready-to-send Hinglish message |
+| `id` | str | `visit_NN`, auto-incrementing, zero-padded |
+| `transcript` | str | `""` never null |
+| `shop_name` | str | `""` never null |
+| `products_discussed` | list[str] | `[]` never null |
+| `order_summary` | str | `""` never null |
+| `promises` | list[str] | `[]` never null |
+| `next_steps` | list[str] | `[]` never null |
+| `follow_up_date` | str | always `YYYY-MM-DD`. Default: today + 2 days. Never `""`, never null |
+| `is_due_today` | bool | computed at response time as `follow_up_date <= today` in Asia/Kolkata |
+| `whatsapp_draft` | str | `""` never null |
 
-**Arrays are never `null`.** Empty means `[]`. This keeps `.map()` safe on the frontend.
+No extra keys. No nesting. No `{"data": ...}` wrapper.
 
 ---
 
-## Mock fallback
+## Endpoints
 
-If no STT/LLM API key is set, the backend still returns a valid Visit Report from
-canned extraction logic. The demo never hard-fails on a missing key.
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| `POST` | `/api/visits/process` | multipart field `file`, **or** JSON `{"transcript": "..."}` | one Visit object, HTTP 200 |
+| `GET` | `/api/visits` | - | bare array of Visits, **newest first** |
+| `GET` | `/api/visits/due-today` | - | bare array of Visits where `is_due_today` is true |
+| `GET` | `/api/samples` | - | 2 items, shape below |
+| `GET` | `/api/health` | - | `{"status":"ok","stt":"mock"\|"live","llm":"mock"\|"live"}` |
+
+`POST /api/visits/process` also appends the visit to the in-memory store.
+If neither `file` nor `transcript` is present it returns HTTP 400 in the error shape.
+
+### Sample object (`GET /api/samples`)
+
+Not a Visit. Powers the one-click "Use Sample" demo button; the frontend POSTs the
+chosen `transcript` to `/api/visits/process`.
+
+```json
+[
+  { "id": "sample_01", "label": "Sharma General Store - good visit", "transcript": "..." },
+  { "id": "sample_02", "label": "Verma Kirana Store - follow-up due",  "transcript": "..." }
+]
+```
+
+---
+
+## Error shape
+
+Every 4xx and 5xx, no exceptions:
+
+```json
+{ "error": { "code": "BAD_REQUEST", "message": "Provide an audio file or a transcript." } }
+```
+
+Codes: `BAD_REQUEST` (400), `NOT_FOUND` (404), `VALIDATION_ERROR` (422), `INTERNAL_ERROR` (500).
+
+---
+
+## Offline guarantee
+
+`python -m uvicorn main:app` with **zero environment variables** serves valid Visit
+objects. STT and extraction both fall back to deterministic mock paths. Set
+`SARVAM_API_KEY` or `OPENAI_API_KEY` to go live; check `/api/health` for which mode is active.

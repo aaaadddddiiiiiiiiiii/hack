@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getVisits, OfflineError, processAudio, simulateVisit } from './api'
+import { getMode, getVisits, OfflineError, processAudio, simulateVisit } from './api'
 import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
@@ -29,11 +29,11 @@ export default function App() {
 
   const connect = useCallback(async () => {
     try {
-      const list = await getVisits()
+      const [list, mode] = await Promise.all([getVisits(), getMode()])
       // Visits added this session stay on top of the server's list.
       setVisits((local) => [...local, ...list.filter((v) => !local.some((l) => l.id === v.id))])
       setSelectedId((id) => id ?? list[0]?.id ?? null)
-      setStatus('live')
+      setStatus(mode)
     } catch {
       setStatus('offline')
     }
@@ -80,8 +80,11 @@ export default function App() {
     analyze(async () => {
       try {
         const visit = await processAudio(blob, filename)
+        // The backend may have come back, or restarted with different keys.
+        const mode = await getMode().catch(() => status)
         if (status === 'offline') connect()
-        return visit
+        else setStatus(mode)
+        return { ...visit, is_canned: mode === 'mock' }
       } catch (err) {
         if (!(err instanceof OfflineError)) throw err
         setStatus('offline')

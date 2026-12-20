@@ -134,6 +134,12 @@ function Ready({ visit, onView }) {
         <p className="mt-1 text-muted">{visit.client_name}</p>
       </div>
 
+      {visit.is_canned && (
+        <p className="mt-4 rounded-lg bg-warning/15 px-3 py-2.5 text-sm">
+          Sample report: the backend has no speech key, so your audio was not transcribed.
+        </p>
+      )}
+
       {facts.length > 0 && (
         <dl className="mt-5 divide-y divide-line border-y border-line text-left">
           {facts.map(([label, value]) => (

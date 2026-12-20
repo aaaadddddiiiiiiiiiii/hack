@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, TriangleAlert } from 'lucide-react'
+import { CalendarClock, Search, TriangleAlert } from 'lucide-react'
 import { formatDate, formatINR } from '../format'
 import { useCountUp } from '../useCountUp'
 import SentimentBadge from './SentimentBadge'
@@ -15,6 +15,7 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
   const [filter, setFilter] = useState('All')
 
   const promisedTotal = visits.reduce((sum, v) => sum + (v.promised.payment_amount ?? 0), 0)
+  const dueToday = visits.filter((v) => v.is_due_today)
   const riskCount = visits.filter((v) => v.risk_alert !== null).length
 
   const needle = query.trim().toLowerCase()
@@ -46,6 +47,8 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
         />
         <Kpi label="Active Risk Alerts" value={riskCount} alert={riskCount > 0} />
       </dl>
+
+      {!loading && <DueToday visits={dueToday} onSelect={onSelect} />}
 
       <div className="card mt-4 animate-rise overflow-hidden [animation-delay:200ms]">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3 sm:p-4">
@@ -132,6 +135,40 @@ export default function ManagerDashboard({ visits, loading, selectedId, newId, o
           </div>
         )}
       </div>
+    </section>
+  )
+}
+
+/** Visits whose follow-up date is today or already past (is_due_today in CONTRACT.md). */
+function DueToday({ visits, onSelect }) {
+  return (
+    <section
+      aria-label="Promises due today"
+      className="card mt-4 animate-rise overflow-hidden [animation-delay:150ms]"
+    >
+      <h2 className="flex items-center gap-2 px-4 py-3 text-sm font-semibold sm:px-5">
+        <CalendarClock size={17} className="text-accent" />
+        Promises Due Today
+        <span className="rounded-md bg-accent/10 px-2 text-accent tabular-nums">{visits.length}</span>
+      </h2>
+      {visits.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-muted sm:px-5">Nothing due today.</p>
+      ) : (
+        <ul className="divide-y divide-line border-t border-line">
+          {visits.map((v) => (
+            <li key={v.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(v.id)}
+                className="w-full px-4 py-3 text-left transition-colors hover:bg-canvas sm:px-5"
+              >
+                <span className="font-semibold">{v.client_name}</span>
+                <span className="block text-sm leading-snug text-muted">{v.visit_summary}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
