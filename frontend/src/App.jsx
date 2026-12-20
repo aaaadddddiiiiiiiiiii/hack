@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getMode, getVisits, OfflineError, processAudio, simulateVisit } from './api'
+import { getMode, getVisits, OfflineError, processAudio, processSample, simulateVisit } from './api'
 import Navbar from './components/Navbar'
 import VoiceRecorder from './components/VoiceRecorder'
 import ReportCard from './components/ReportCard'
@@ -53,7 +53,7 @@ export default function App() {
       setNewId(visit.id)
       revealReport()
     } catch (err) {
-      setError(`${err.message} Please try again, or use the sample note.`)
+      setError(`${err.message} You can also use the sample note.`)
     } finally {
       setBusy(false)
     }
@@ -70,6 +70,20 @@ export default function App() {
         if (!(err instanceof OfflineError)) throw err
         setStatus('demo')
         throw new Error('The backend is offline, so this note could not be analyzed.')
+      }
+    })
+
+  // The sample must work on stage even with no backend, so offline it is simulated.
+  const analyzeSample = () =>
+    analyze(async () => {
+      try {
+        const visit = await processSample()
+        getMode().then(setStatus, () => {})
+        return visit
+      } catch (err) {
+        if (!(err instanceof OfflineError)) throw err
+        setStatus('demo')
+        return simulateVisit()
       }
     })
 
@@ -91,7 +105,7 @@ export default function App() {
       error={error}
       status={status}
       onAudio={analyzeAudio}
-      onSample={() => analyze(simulateVisit)}
+      onSample={analyzeSample}
     />
   )
 
